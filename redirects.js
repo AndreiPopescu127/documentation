@@ -494,6 +494,11 @@ module.exports.redirects = {
       to: '/platform/translation_process/using_translation_memory',
     },
     {
+      // "Learn more" links in released Tolgee versions use the old address.
+      from: '/platform/translation_process/ai_review',
+      to: '/platform/translation_process/ai-review',
+    },
+    {
       from: '/platform/api-keys-and-pat-tokens',
       to: '/platform/account_settings/api_keys_and_pat_tokens',
     },
@@ -560,6 +565,22 @@ module.exports.redirects = {
     {
       from: '/platform/translation_process/tolgee_translator',
       to: '/platform/translation_process/ai_translator',
+    },
+    {
+      from: '/docs/terms_of_use',
+      to: 'https://tolgee.io/terms_and_conditions',
+    },
+    {
+      from: '/docs/terms_and_conditions/terms_and_conditions',
+      to: 'https://tolgee.io/terms_and_conditions',
+    },
+    {
+      from: '/docs/terms_and_conditions/privacy_policy',
+      to: 'https://tolgee.io/privacy-policy',
+    },
+    {
+      from: '/docs/terms_and_conditions/cookie_policy',
+      to: 'https://tolgee.io/cookie-statement',
     },
     ...BLOG_REDIRECTS,
   ],

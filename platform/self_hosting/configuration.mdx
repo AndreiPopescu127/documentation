@@ -94,6 +94,16 @@ Configuration specific to Tolgee.
 
   Maximum amount of languages that can be selected in the Translations view. Set to -1 for no limit. (default: `-1`)
 
+- ##### `trusted-proxies` \{#tolgee-_-trusted-proxies}
+
+  IP addresses or CIDR ranges of the reverse proxies in front of Tolgee. Currently used only by `tolgee.authentication.admin-access.allowed-ips`, which ignores the `X-Forwarded-For` header unless the request comes from one of these proxies. The address of the user is the last one in the header which is not a trusted proxy.
+  
+  :::warning
+  List only addresses of your proxies. Anyone who can connect to Tolgee from a trusted address can pretend to have any IP address.
+  :::
+  
+   (default: `[]`)
+
 ### Asynchronous execution \{#tolgee-_-async}
 
 Prefix: `tolgee.async`
@@ -181,6 +191,10 @@ Configuration of Tolgee's authentication.
   When enabled, creates Demo project and quick start guide for inital user
    (default: `true`)
 
+- ##### `email-aliases-allowed-domains` \{#tolgee-authentication-_-email-aliases-allowed-domains}
+
+  Email domains for which `blockEmailAliases` does not apply, so e.g. `foo+test@example.com` can register even when `foo@example.com` already exists. Matched case-insensitively against the domain part of the email. (default: `[]`)
+
 - ##### `enabled` \{#tolgee-authentication-_-enabled}
 
   Whether authentication is enabled. When authentication is disabled, there are no login screen and no permission control. Users get automatically logged in as the administrator account of the Tolgee instance. This is very useful, when you want to use Tolgee on your local machine, or you just want to test it.  (default: `true` when running with Java directly, `false` when running via Docker.)
@@ -223,7 +237,7 @@ Configuration of Tolgee's authentication.
 
 - ##### `jwt-super-expiration` \{#tolgee-authentication-_-jwt-super-expiration}
 
-  Expiration time of generated JWT tokens for superuser in milliseconds. (default: `3600000` = 1 hour)
+  Expiration time of generated JWT tokens for superuser in milliseconds. (default: `28800000` = 8 hours)
 
 - ##### `native-enabled` \{#tolgee-authentication-_-native-enabled}
 
@@ -273,6 +287,30 @@ Configuration of Tolgee's authentication.
   **Removed in:** 2.33.0
 
   Whether regular users are allowed to create projects. When disabled, only administrators can create projects (default: `true`)
+
+#### Admin access restriction \{#tolgee-authentication-_-admin-access}
+
+Prefix: `tolgee.authentication.admin-access`
+
+Restricts the privileges of server administrators and supporters to selected networks, for example your company VPN.
+
+From any other address, the server administration is not available, accounts cannot be impersonated, and administrators and supporters can only access what a regular user with the same memberships could. The restriction applies to the UI as well as the API, including personal access tokens. Slack commands never use these privileges when the restriction is on.
+
+Refused requests to the server administration and refused impersonation are logged as warnings starting with `Admin access blocked`.
+
+- ##### `allowed-ips` \{#tolgee-authentication-admin-access-_-allowed-ips}
+
+  IP addresses or CIDR ranges (IPv4 or IPv6) from which server administrators and supporters can use their privileges, e.g. `203.0.113.7` or `10.8.0.0/16`. When empty, access is not restricted.
+  
+  :::warning
+  When Tolgee runs behind a reverse proxy, also set `tolgee.trusted-proxies`. Otherwise, Tolgee sees the address of the proxy instead of the address of the user.
+  :::
+  
+   (default: `[]`)
+
+- ##### `blocked-message` \{#tolgee-authentication-admin-access-_-blocked-message}
+
+  Custom message displayed to administrators and supporters whose access is blocked, e.g. instructions on how to connect to your VPN.
 
 #### GitHub \{#tolgee-authentication-_-github}
 
@@ -358,6 +396,46 @@ This enables the integration of a wide range of authorization providers into tol
 - ##### `user-url` \{#tolgee-authentication-oauth2-_-user-url}
 
   URL to OAuth2 userinfo API endpoint.
+
+#### Session audit \{#tolgee-authentication-_-session-audit}
+
+Configuration of session tracking and the authentication audit log.
+
+- ##### `audit-event-retention-days` \{#tolgee-authentication-session-audit-_-audit-event-retention-days}
+
+  How long authentication audit events (logins, failed logins, token operations) are kept before being purged. They contain IP addresses, so tune this to your compliance requirements. (default: `730` 2 years)
+
+- ##### `expired-session-retention-days` \{#tolgee-authentication-session-audit-_-expired-session-retention-days}
+
+  How long expired sessions are kept before being purged. (default: `30` 30 days)
+
+- ##### `geo-ip-database-path` \{#tolgee-authentication-session-audit-_-geo-ip-database-path}
+
+  Absolute path to a MaxMind-format GeoIP city database (`.mmdb`), used to show an approximate location next to each session. No database is bundled with Tolgee; without this the session list shows the IP address only. Both MaxMind GeoLite2 and DB-IP Lite databases work.
+
+- ##### `purge-delay-ms` \{#tolgee-authentication-session-audit-_-purge-delay-ms}
+
+  Delay between purge runs in milliseconds. (default: `21600000` 6 hours)
+
+- ##### `purge-enabled` \{#tolgee-authentication-session-audit-_-purge-enabled}
+
+  Enable scheduled purging of old authentication audit events and expired sessions. (default: `true`)
+
+- ##### `session-cache-max-size` \{#tolgee-authentication-session-audit-_-session-cache-max-size}
+
+  Maximum number of sessions kept in the in-memory revocation cache per instance. (default: `100000`)
+
+- ##### `session-cache-ttl-ms` \{#tolgee-authentication-session-audit-_-session-cache-ttl-ms}
+
+  How long a session's revocation state is cached in memory before it is re-read from the database. This bounds how long a session revoked on one instance can stay usable on the others when Redis is not configured; with Redis, revocations are broadcast immediately. (default: `60000` 1 minute)
+
+- ##### `session-last-used-update-interval-ms` \{#tolgee-authentication-session-audit-_-session-last-used-update-interval-ms}
+
+  Minimum interval between database writes of a session's last-used timestamp. Higher values reduce write load on the authentication path at the cost of a less precise timestamp. (default: `300000` 5 minutes)
+
+- ##### `trusted-proxy-count` \{#tolgee-authentication-session-audit-_-trusted-proxy-count}
+
+  How many reverse proxies sit in front of Tolgee. Addresses recorded as evidence - the session list and the authentication audit log - are read this many entries from the end of `X-Forwarded-For`, because a proxy appends the address it actually saw while a client can only prepend entries of its own. Leave at 0 when nothing proxies Tolgee, which uses the connection's address instead; set it to the number of trusted hops otherwise. Getting this too high lets clients forge their own address. (default: `0` 0, no proxy)
 
 #### Server wide Single Sign-On \{#tolgee-authentication-_-sso-global}
 
@@ -604,6 +682,16 @@ Prefix: `tolgee.content-delivery.cache-purging.cloudflare`
 Prefix: `tolgee.content-delivery.storage`
 
 Configuration of the storage. You have to configure exactly one storage.
+
+- ##### `allow-local-addresses` \{#tolgee-content-delivery-storage-_-allow-local-addresses}
+
+  When enabled, project-level content storage endpoints (S3 endpoint, Azure blob endpoint) may target otherwise-blocked address ranges — loopback, private/site-local, link-local, IPv6 unique-local, multicast and wildcard/any-local addresses. Useful for self-hosted setups with an internal S3-compatible store (e.g. MinIO) and for local development.
+  
+  :::danger
+  This removes SSRF protection for content storage targets. Keep it **disabled** on production and multi-tenant servers — anyone able to manage content delivery could otherwise reach internal services.
+  :::
+  
+   (default: `false`)
 
 ##### azure \{#tolgee-content-delivery-storage-_-azure}
 
@@ -920,7 +1008,14 @@ LLM Providers configuration
 
 - ##### `reasoning-effort` \{#tolgee-llm-providers-_-reasoning-effort}
 
-  ChatGPT reasoning effort
+  Reasoning effort. `reasoning_effort` option for OpenAI API.
+        `output_config.effort` for Anthropic API.
+
+- ##### `thinking` \{#tolgee-llm-providers-_-thinking}
+
+  Thinking type for Anthropic API (`thinking.type`),
+        e.g. `disabled`, `between_tools` or `adaptive`. Which types a model accepts differs per model.
+        Defaults to `disabled`. Set it to an empty value to send no `thinking`, so the model uses its default. (default: `disabled`)
 
 - ##### `type` \{#tolgee-llm-providers-_-type}
 
@@ -966,25 +1061,25 @@ See [AWS's Amazon Translate](https://aws.amazon.com/translate) page for more inf
 
   AWS secret key. (optional if you are authenticating with a different method, like STS Web Identity)
 
-#### Azure Cognitive Translation \{#tolgee-machine-translation-_-azure}
+#### Azure Cognitive Translation \{#tolgee-machine-translation-_-azurecognitive}
 
 Prefix: `tolgee.machine-translation.azurecognitive`
 
 See [Azure Cognitive Translation](https://azure.microsoft.com/en-us/services/cognitive-services/translator-text-api/) page for more information and applicable pricing.
 
-- ##### `auth-key` \{#tolgee-machine-translation-azure-_-auth-key}
+- ##### `auth-key` \{#tolgee-machine-translation-azurecognitive-_-auth-key}
 
   Azure Cognitive Translation auth key.
 
-- ##### `default-enabled` \{#tolgee-machine-translation-azure-_-default-enabled}
+- ##### `default-enabled` \{#tolgee-machine-translation-azurecognitive-_-default-enabled}
 
   Whether Azure Cognitive Translation is enabled. (default: `true`)
 
-- ##### `default-primary` \{#tolgee-machine-translation-azure-_-default-primary}
+- ##### `default-primary` \{#tolgee-machine-translation-azurecognitive-_-default-primary}
 
   Whether to use Azure Cognitive Translation as a primary translation engine. (default: `false`)
 
-- ##### `region` \{#tolgee-machine-translation-azure-_-region}
+- ##### `region` \{#tolgee-machine-translation-azurecognitive-_-region}
 
   Azure Cognitive Translation region.
 
@@ -1054,6 +1149,90 @@ See [Google Cloud Translation](https://cloud.google.com/translate) page for more
 - ##### `default-primary` \{#tolgee-machine-translation-google-_-default-primary}
 
   Whether to use Google Cloud Translation as a primary translation engine. (default: `true`)
+
+### MCP \{#tolgee-_-mcp}
+
+Prefix: `tolgee.mcp`
+
+Configuration of Tolgee MCP server.
+
+- ##### `image-upload-url-expiration-ms` \{#tolgee-mcp-_-image-upload-url-expiration-ms}
+
+  Lifetime of MCP image-upload URLs, in milliseconds. (default: `300000` = 5 minutes)
+
+- ##### `image-upload-url-max-uploads` \{#tolgee-mcp-_-image-upload-url-max-uploads}
+
+  How many images one user can upload through MCP image-upload URLs within one URL lifetime (`image-upload-url-expiration-ms`). Not applied when endpoint rate limits are disabled. (default: `20`)
+
+### Notifications \{#tolgee-_-notifications}
+
+Prefix: `tolgee.notifications`
+
+Configuration of work notifications.
+
+- ##### `away-time-in-ms` \{#tolgee-notifications-_-away-time-in-ms}
+
+  How long a person must be away from the web app before their open work notifications end. The next activity in the web app ends them. (default: `1800000`)
+
+- ##### `cleanup-enabled` \{#tolgee-notifications-_-cleanup-enabled}
+
+  Whether the daily cleanup of old notification data runs on this instance. (default: `true`)
+
+- ##### `cleanup-interval-in-ms` \{#tolgee-notifications-_-cleanup-interval-in-ms}
+
+  How often the cleanup of old notification data runs. (default: `86400000`)
+
+- ##### `failure-backoff-in-ms` \{#tolgee-notifications-_-failure-backoff-in-ms}
+
+  How long the sweeper waits before it starts a project's work again after a failed run. (default: `600000`)
+
+- ##### `flag-wait-limit-in-ms` \{#tolgee-notifications-_-flag-wait-limit-in-ms}
+
+  How long a change waits for a QA or AI review flag to clear when no job works on it. After this time it is notified anyway. The same time also ends a wait for any unfinished batch job on the change, counted from when the change was collected. (default: `14400000`)
+
+- ##### `max-wait-in-ms` \{#tolgee-notifications-_-max-wait-in-ms}
+
+  The longest time a change waits before it is processed, even when changes keep coming. (default: `60000`)
+
+- ##### `mention-emails-per-author-per-hour` \{#tolgee-notifications-_-mention-emails-per-author-per-hour}
+
+  How many mention and reply emails one comment author can cause in an hour. Over the limit, the people still get the notification in the app, but no email. 0 sends no email. (default: `50`)
+
+- ##### `mention-emails-per-recipient-per-hour` \{#tolgee-notifications-_-mention-emails-per-recipient-per-hour}
+
+  How many mention and reply emails one person can get in an hour. Over the limit, the person still gets the notification in the app, but no email. 0 sends no email. (default: `20`)
+
+- ##### `page-size` \{#tolgee-notifications-_-page-size}
+
+  How many pending changes one run reads at once. (default: `500`)
+
+- ##### `quiet-time-in-ms` \{#tolgee-notifications-_-quiet-time-in-ms}
+
+  How long a project must have no new changes before its changes are processed. (default: `30000`)
+
+- ##### `run-budget-in-ms` \{#tolgee-notifications-_-run-budget-in-ms}
+
+  How long one notification work run may take. (default: `10000`)
+
+- ##### `run-budget-single-slot-in-ms` \{#tolgee-notifications-_-run-budget-single-slot-in-ms}
+
+  How long one notification work run may take when tolgee.batch.concurrency is 1. (default: `2000`)
+
+- ##### `summary-check-interval-in-ms` \{#tolgee-notifications-_-summary-check-interval-in-ms}
+
+  How often the summary email check runs. (default: `60000`)
+
+- ##### `summary-enabled` \{#tolgee-notifications-_-summary-enabled}
+
+  Whether the check that starts summary emails runs on this instance. (default: `true`)
+
+- ##### `sweeper-enabled` \{#tolgee-notifications-_-sweeper-enabled}
+
+  Whether the sweeper that starts notification work runs on this instance. (default: `true`)
+
+- ##### `sweeper-interval-in-ms` \{#tolgee-notifications-_-sweeper-interval-in-ms}
+
+  How often the sweeper looks for projects with new changes. (default: `20000`)
 
 ### OAuth2 authorization server \{#tolgee-_-oauth2}
 
@@ -1142,6 +1321,10 @@ Settings for Tolgee acting as an OAuth 2.1 authorization server (CLI and browser
 - ##### `refresh-token-validity-days` \{#tolgee-oauth2-_-refresh-token-validity-days}
 
   How long an issued OAuth refresh token stays valid, in days. Each refresh issues a new one and restarts this window, so it bounds how long a grant may sit unused — not how long it may live. (default: `30`)
+
+- ##### `verified-client-ids` \{#tolgee-oauth2-_-verified-client-ids}
+
+  Exact `client_id` URLs of Client ID Metadata Document clients this instance vouches for. The consent screen shows such a client like a pre-registered one, without the warning that Tolgee has not verified the app. The whole URL has to match, character for character: a host alone is not enough, because the same host may serve documents of other apps. The document is still fetched from that URL and validated like any other. Common AI agents are always verified: Claude Code, Claude, Visual Studio Code (stable and Insiders), Codex, Zed and Kilo. List further clients here; they are added to the built-in ones. (default: `[]`)
 
 ### Postgres autostart \{#tolgee-_-postgres-autostart}
 
@@ -1497,6 +1680,7 @@ tolgee:
   max-translation-text-length: 10000
   max-upload-file-size: 51200
   translations-view-languages-limit: -1
+  trusted-proxies: []
   async:
     background:
       keep-alive-seconds: 60
@@ -1511,18 +1695,22 @@ tolgee:
     block-email-aliases: true
     blocked-email-domains: []
     create-demo-for-initial-user: true
+    email-aliases-allowed-domains: []
     enabled: true
     initial-password:
     initial-username: admin
     jwt-expiration: 604800000
     jwt-secret:
-    jwt-super-expiration: 3600000
+    jwt-super-expiration: 28800000
     native-enabled: true
     needs-email-verification: false
     registrations-allowed: false
     secured-image-retrieval: false
     secured-image-timestamp-max-age: 7200000
     user-can-create-organizations: true
+    admin-access:
+      allowed-ips: []
+      blocked-message:
     github:
       authorization-url: https://github.com/login/oauth/access_token
       client-id:
@@ -1541,6 +1729,16 @@ tolgee:
       scopes: []
       token-url:
       user-url:
+    session-audit:
+      audit-event-retention-days: 730
+      expired-session-retention-days: 30
+      geo-ip-database-path:
+      purge-delay-ms: 21600000
+      purge-enabled: true
+      session-cache-max-size: 100000
+      session-cache-ttl-ms: 60000
+      session-last-used-update-interval-ms: 300000
+      trusted-proxy-count: 0
     sso-global:
       authorization-uri:
       client-id:
@@ -1599,6 +1797,7 @@ tolgee:
         url-prefix:
         zone-id:
     storage:
+      allow-local-addresses: false
       azure:
         connection-string:
         container-name:
@@ -1655,6 +1854,7 @@ tolgee:
       name: default
       priority:
       reasoning-effort:
+      thinking: disabled
       type: OPENAI
   machine-translation:
     free-credits-amount: -1
@@ -1665,7 +1865,7 @@ tolgee:
       enabled:
       region: eu-central-1
       secret-key:
-    azure:
+    azurecognitive:
       auth-key:
       default-enabled: true
       default-primary: false
@@ -1685,6 +1885,26 @@ tolgee:
       api-key:
       default-enabled: true
       default-primary: true
+  mcp:
+    image-upload-url-expiration-ms: 300000
+    image-upload-url-max-uploads: 20
+  notifications:
+    away-time-in-ms: 1800000
+    cleanup-enabled: true
+    cleanup-interval-in-ms: 86400000
+    failure-backoff-in-ms: 600000
+    flag-wait-limit-in-ms: 14400000
+    max-wait-in-ms: 60000
+    mention-emails-per-author-per-hour: 50
+    mention-emails-per-recipient-per-hour: 20
+    page-size: 500
+    quiet-time-in-ms: 30000
+    run-budget-in-ms: 10000
+    run-budget-single-slot-in-ms: 2000
+    summary-check-interval-in-ms: 60000
+    summary-enabled: true
+    sweeper-enabled: true
+    sweeper-interval-in-ms: 20000
   oauth2:
     access-token-validity-minutes: 30
     authorization-code-validity-seconds: 300
@@ -1705,6 +1925,7 @@ tolgee:
     refresh-token-history-generations: 50
     refresh-token-history-min-days: 7
     refresh-token-validity-days: 30
+    verified-client-ids: []
   postgres-autostart:
     container-name: tolgee_postgres
     database-name: postgres
@@ -1853,6 +2074,16 @@ Configuration specific to Tolgee.
 
   Maximum amount of languages that can be selected in the Translations view. Set to -1 for no limit. (default: `-1`)
 
+- ##### `TRUSTED_PROXIES` \{#tolgee-_-trusted-proxies}
+
+  IP addresses or CIDR ranges of the reverse proxies in front of Tolgee. Currently used only by `tolgee.authentication.admin-access.allowed-ips`, which ignores the `X-Forwarded-For` header unless the request comes from one of these proxies. The address of the user is the last one in the header which is not a trusted proxy.
+  
+  :::warning
+  List only addresses of your proxies. Anyone who can connect to Tolgee from a trusted address can pretend to have any IP address.
+  :::
+  
+   (default: `[]`)
+
 ### Asynchronous execution \{#tolgee-_-async}
 
 Prefix: `TOLGEE_ASYNC`
@@ -1940,6 +2171,10 @@ Configuration of Tolgee's authentication.
   When enabled, creates Demo project and quick start guide for inital user
    (default: `true`)
 
+- ##### `EMAIL_ALIASES_ALLOWED_DOMAINS` \{#tolgee-authentication-_-email-aliases-allowed-domains}
+
+  Email domains for which `blockEmailAliases` does not apply, so e.g. `foo+test@example.com` can register even when `foo@example.com` already exists. Matched case-insensitively against the domain part of the email. (default: `[]`)
+
 - ##### `ENABLED` \{#tolgee-authentication-_-enabled}
 
   Whether authentication is enabled. When authentication is disabled, there are no login screen and no permission control. Users get automatically logged in as the administrator account of the Tolgee instance. This is very useful, when you want to use Tolgee on your local machine, or you just want to test it.  (default: `true` when running with Java directly, `false` when running via Docker.)
@@ -1982,7 +2217,7 @@ Configuration of Tolgee's authentication.
 
 - ##### `JWT_SUPER_EXPIRATION` \{#tolgee-authentication-_-jwt-super-expiration}
 
-  Expiration time of generated JWT tokens for superuser in milliseconds. (default: `3600000` = 1 hour)
+  Expiration time of generated JWT tokens for superuser in milliseconds. (default: `28800000` = 8 hours)
 
 - ##### `NATIVE_ENABLED` \{#tolgee-authentication-_-native-enabled}
 
@@ -2032,6 +2267,30 @@ Configuration of Tolgee's authentication.
   **Removed in:** 2.33.0
 
   Whether regular users are allowed to create projects. When disabled, only administrators can create projects (default: `true`)
+
+#### Admin access restriction \{#tolgee-authentication-_-admin-access}
+
+Prefix: `TOLGEE_AUTHENTICATION_ADMIN_ACCESS`
+
+Restricts the privileges of server administrators and supporters to selected networks, for example your company VPN.
+
+From any other address, the server administration is not available, accounts cannot be impersonated, and administrators and supporters can only access what a regular user with the same memberships could. The restriction applies to the UI as well as the API, including personal access tokens. Slack commands never use these privileges when the restriction is on.
+
+Refused requests to the server administration and refused impersonation are logged as warnings starting with `Admin access blocked`.
+
+- ##### `ALLOWED_IPS` \{#tolgee-authentication-admin-access-_-allowed-ips}
+
+  IP addresses or CIDR ranges (IPv4 or IPv6) from which server administrators and supporters can use their privileges, e.g. `203.0.113.7` or `10.8.0.0/16`. When empty, access is not restricted.
+  
+  :::warning
+  When Tolgee runs behind a reverse proxy, also set `tolgee.trusted-proxies`. Otherwise, Tolgee sees the address of the proxy instead of the address of the user.
+  :::
+  
+   (default: `[]`)
+
+- ##### `BLOCKED_MESSAGE` \{#tolgee-authentication-admin-access-_-blocked-message}
+
+  Custom message displayed to administrators and supporters whose access is blocked, e.g. instructions on how to connect to your VPN.
 
 #### GitHub \{#tolgee-authentication-_-github}
 
@@ -2117,6 +2376,46 @@ This enables the integration of a wide range of authorization providers into tol
 - ##### `USER_URL` \{#tolgee-authentication-oauth2-_-user-url}
 
   URL to OAuth2 userinfo API endpoint.
+
+#### Session audit \{#tolgee-authentication-_-session-audit}
+
+Configuration of session tracking and the authentication audit log.
+
+- ##### `AUDIT_EVENT_RETENTION_DAYS` \{#tolgee-authentication-session-audit-_-audit-event-retention-days}
+
+  How long authentication audit events (logins, failed logins, token operations) are kept before being purged. They contain IP addresses, so tune this to your compliance requirements. (default: `730` 2 years)
+
+- ##### `EXPIRED_SESSION_RETENTION_DAYS` \{#tolgee-authentication-session-audit-_-expired-session-retention-days}
+
+  How long expired sessions are kept before being purged. (default: `30` 30 days)
+
+- ##### `GEO_IP_DATABASE_PATH` \{#tolgee-authentication-session-audit-_-geo-ip-database-path}
+
+  Absolute path to a MaxMind-format GeoIP city database (`.mmdb`), used to show an approximate location next to each session. No database is bundled with Tolgee; without this the session list shows the IP address only. Both MaxMind GeoLite2 and DB-IP Lite databases work.
+
+- ##### `PURGE_DELAY_MS` \{#tolgee-authentication-session-audit-_-purge-delay-ms}
+
+  Delay between purge runs in milliseconds. (default: `21600000` 6 hours)
+
+- ##### `PURGE_ENABLED` \{#tolgee-authentication-session-audit-_-purge-enabled}
+
+  Enable scheduled purging of old authentication audit events and expired sessions. (default: `true`)
+
+- ##### `SESSION_CACHE_MAX_SIZE` \{#tolgee-authentication-session-audit-_-session-cache-max-size}
+
+  Maximum number of sessions kept in the in-memory revocation cache per instance. (default: `100000`)
+
+- ##### `SESSION_CACHE_TTL_MS` \{#tolgee-authentication-session-audit-_-session-cache-ttl-ms}
+
+  How long a session's revocation state is cached in memory before it is re-read from the database. This bounds how long a session revoked on one instance can stay usable on the others when Redis is not configured; with Redis, revocations are broadcast immediately. (default: `60000` 1 minute)
+
+- ##### `SESSION_LAST_USED_UPDATE_INTERVAL_MS` \{#tolgee-authentication-session-audit-_-session-last-used-update-interval-ms}
+
+  Minimum interval between database writes of a session's last-used timestamp. Higher values reduce write load on the authentication path at the cost of a less precise timestamp. (default: `300000` 5 minutes)
+
+- ##### `TRUSTED_PROXY_COUNT` \{#tolgee-authentication-session-audit-_-trusted-proxy-count}
+
+  How many reverse proxies sit in front of Tolgee. Addresses recorded as evidence - the session list and the authentication audit log - are read this many entries from the end of `X-Forwarded-For`, because a proxy appends the address it actually saw while a client can only prepend entries of its own. Leave at 0 when nothing proxies Tolgee, which uses the connection's address instead; set it to the number of trusted hops otherwise. Getting this too high lets clients forge their own address. (default: `0` 0, no proxy)
 
 #### Server wide Single Sign-On \{#tolgee-authentication-_-sso-global}
 
@@ -2363,6 +2662,16 @@ Prefix: `TOLGEE_CONTENT_DELIVERY_CACHE_PURGING_CLOUDFLARE`
 Prefix: `TOLGEE_CONTENT_DELIVERY_STORAGE`
 
 Configuration of the storage. You have to configure exactly one storage.
+
+- ##### `ALLOW_LOCAL_ADDRESSES` \{#tolgee-content-delivery-storage-_-allow-local-addresses}
+
+  When enabled, project-level content storage endpoints (S3 endpoint, Azure blob endpoint) may target otherwise-blocked address ranges — loopback, private/site-local, link-local, IPv6 unique-local, multicast and wildcard/any-local addresses. Useful for self-hosted setups with an internal S3-compatible store (e.g. MinIO) and for local development.
+  
+  :::danger
+  This removes SSRF protection for content storage targets. Keep it **disabled** on production and multi-tenant servers — anyone able to manage content delivery could otherwise reach internal services.
+  :::
+  
+   (default: `false`)
 
 ##### AZURE \{#tolgee-content-delivery-storage-_-azure}
 
@@ -2679,7 +2988,14 @@ LLM Providers configuration
 
 - ##### `REASONING_EFFORT` \{#tolgee-llm-providers-_-reasoning-effort}
 
-  ChatGPT reasoning effort
+  Reasoning effort. `reasoning_effort` option for OpenAI API.
+        `output_config.effort` for Anthropic API.
+
+- ##### `THINKING` \{#tolgee-llm-providers-_-thinking}
+
+  Thinking type for Anthropic API (`thinking.type`),
+        e.g. `disabled`, `between_tools` or `adaptive`. Which types a model accepts differs per model.
+        Defaults to `disabled`. Set it to an empty value to send no `thinking`, so the model uses its default. (default: `disabled`)
 
 - ##### `TYPE` \{#tolgee-llm-providers-_-type}
 
@@ -2725,25 +3041,25 @@ See [AWS's Amazon Translate](https://aws.amazon.com/translate) page for more inf
 
   AWS secret key. (optional if you are authenticating with a different method, like STS Web Identity)
 
-#### Azure Cognitive Translation \{#tolgee-machine-translation-_-azure}
+#### Azure Cognitive Translation \{#tolgee-machine-translation-_-azurecognitive}
 
 Prefix: `TOLGEE_MACHINE_TRANSLATION_AZURECOGNITIVE`
 
 See [Azure Cognitive Translation](https://azure.microsoft.com/en-us/services/cognitive-services/translator-text-api/) page for more information and applicable pricing.
 
-- ##### `AUTH_KEY` \{#tolgee-machine-translation-azure-_-auth-key}
+- ##### `AUTH_KEY` \{#tolgee-machine-translation-azurecognitive-_-auth-key}
 
   Azure Cognitive Translation auth key.
 
-- ##### `DEFAULT_ENABLED` \{#tolgee-machine-translation-azure-_-default-enabled}
+- ##### `DEFAULT_ENABLED` \{#tolgee-machine-translation-azurecognitive-_-default-enabled}
 
   Whether Azure Cognitive Translation is enabled. (default: `true`)
 
-- ##### `DEFAULT_PRIMARY` \{#tolgee-machine-translation-azure-_-default-primary}
+- ##### `DEFAULT_PRIMARY` \{#tolgee-machine-translation-azurecognitive-_-default-primary}
 
   Whether to use Azure Cognitive Translation as a primary translation engine. (default: `false`)
 
-- ##### `REGION` \{#tolgee-machine-translation-azure-_-region}
+- ##### `REGION` \{#tolgee-machine-translation-azurecognitive-_-region}
 
   Azure Cognitive Translation region.
 
@@ -2813,6 +3129,90 @@ See [Google Cloud Translation](https://cloud.google.com/translate) page for more
 - ##### `DEFAULT_PRIMARY` \{#tolgee-machine-translation-google-_-default-primary}
 
   Whether to use Google Cloud Translation as a primary translation engine. (default: `true`)
+
+### MCP \{#tolgee-_-mcp}
+
+Prefix: `TOLGEE_MCP`
+
+Configuration of Tolgee MCP server.
+
+- ##### `IMAGE_UPLOAD_URL_EXPIRATION_MS` \{#tolgee-mcp-_-image-upload-url-expiration-ms}
+
+  Lifetime of MCP image-upload URLs, in milliseconds. (default: `300000` = 5 minutes)
+
+- ##### `IMAGE_UPLOAD_URL_MAX_UPLOADS` \{#tolgee-mcp-_-image-upload-url-max-uploads}
+
+  How many images one user can upload through MCP image-upload URLs within one URL lifetime (`image-upload-url-expiration-ms`). Not applied when endpoint rate limits are disabled. (default: `20`)
+
+### Notifications \{#tolgee-_-notifications}
+
+Prefix: `TOLGEE_NOTIFICATIONS`
+
+Configuration of work notifications.
+
+- ##### `AWAY_TIME_IN_MS` \{#tolgee-notifications-_-away-time-in-ms}
+
+  How long a person must be away from the web app before their open work notifications end. The next activity in the web app ends them. (default: `1800000`)
+
+- ##### `CLEANUP_ENABLED` \{#tolgee-notifications-_-cleanup-enabled}
+
+  Whether the daily cleanup of old notification data runs on this instance. (default: `true`)
+
+- ##### `CLEANUP_INTERVAL_IN_MS` \{#tolgee-notifications-_-cleanup-interval-in-ms}
+
+  How often the cleanup of old notification data runs. (default: `86400000`)
+
+- ##### `FAILURE_BACKOFF_IN_MS` \{#tolgee-notifications-_-failure-backoff-in-ms}
+
+  How long the sweeper waits before it starts a project's work again after a failed run. (default: `600000`)
+
+- ##### `FLAG_WAIT_LIMIT_IN_MS` \{#tolgee-notifications-_-flag-wait-limit-in-ms}
+
+  How long a change waits for a QA or AI review flag to clear when no job works on it. After this time it is notified anyway. The same time also ends a wait for any unfinished batch job on the change, counted from when the change was collected. (default: `14400000`)
+
+- ##### `MAX_WAIT_IN_MS` \{#tolgee-notifications-_-max-wait-in-ms}
+
+  The longest time a change waits before it is processed, even when changes keep coming. (default: `60000`)
+
+- ##### `MENTION_EMAILS_PER_AUTHOR_PER_HOUR` \{#tolgee-notifications-_-mention-emails-per-author-per-hour}
+
+  How many mention and reply emails one comment author can cause in an hour. Over the limit, the people still get the notification in the app, but no email. 0 sends no email. (default: `50`)
+
+- ##### `MENTION_EMAILS_PER_RECIPIENT_PER_HOUR` \{#tolgee-notifications-_-mention-emails-per-recipient-per-hour}
+
+  How many mention and reply emails one person can get in an hour. Over the limit, the person still gets the notification in the app, but no email. 0 sends no email. (default: `20`)
+
+- ##### `PAGE_SIZE` \{#tolgee-notifications-_-page-size}
+
+  How many pending changes one run reads at once. (default: `500`)
+
+- ##### `QUIET_TIME_IN_MS` \{#tolgee-notifications-_-quiet-time-in-ms}
+
+  How long a project must have no new changes before its changes are processed. (default: `30000`)
+
+- ##### `RUN_BUDGET_IN_MS` \{#tolgee-notifications-_-run-budget-in-ms}
+
+  How long one notification work run may take. (default: `10000`)
+
+- ##### `RUN_BUDGET_SINGLE_SLOT_IN_MS` \{#tolgee-notifications-_-run-budget-single-slot-in-ms}
+
+  How long one notification work run may take when tolgee.batch.concurrency is 1. (default: `2000`)
+
+- ##### `SUMMARY_CHECK_INTERVAL_IN_MS` \{#tolgee-notifications-_-summary-check-interval-in-ms}
+
+  How often the summary email check runs. (default: `60000`)
+
+- ##### `SUMMARY_ENABLED` \{#tolgee-notifications-_-summary-enabled}
+
+  Whether the check that starts summary emails runs on this instance. (default: `true`)
+
+- ##### `SWEEPER_ENABLED` \{#tolgee-notifications-_-sweeper-enabled}
+
+  Whether the sweeper that starts notification work runs on this instance. (default: `true`)
+
+- ##### `SWEEPER_INTERVAL_IN_MS` \{#tolgee-notifications-_-sweeper-interval-in-ms}
+
+  How often the sweeper looks for projects with new changes. (default: `20000`)
 
 ### OAuth2 authorization server \{#tolgee-_-oauth2}
 
@@ -2901,6 +3301,10 @@ Settings for Tolgee acting as an OAuth 2.1 authorization server (CLI and browser
 - ##### `REFRESH_TOKEN_VALIDITY_DAYS` \{#tolgee-oauth2-_-refresh-token-validity-days}
 
   How long an issued OAuth refresh token stays valid, in days. Each refresh issues a new one and restarts this window, so it bounds how long a grant may sit unused — not how long it may live. (default: `30`)
+
+- ##### `VERIFIED_CLIENT_IDS` \{#tolgee-oauth2-_-verified-client-ids}
+
+  Exact `client_id` URLs of Client ID Metadata Document clients this instance vouches for. The consent screen shows such a client like a pre-registered one, without the warning that Tolgee has not verified the app. The whole URL has to match, character for character: a host alone is not enough, because the same host may serve documents of other apps. The document is still fetched from that URL and validated like any other. Common AI agents are always verified: Claude Code, Claude, Visual Studio Code (stable and Insiders), Codex, Zed and Kilo. List further clients here; they are added to the built-in ones. (default: `[]`)
 
 ### Postgres autostart \{#tolgee-_-postgres-autostart}
 
@@ -3252,6 +3656,7 @@ TOLGEE_MAX_SCREENSHOTS_PER_KEY=20
 TOLGEE_MAX_TRANSLATION_TEXT_LENGTH=10000
 TOLGEE_MAX_UPLOAD_FILE_SIZE=51200
 TOLGEE_TRANSLATIONS_VIEW_LANGUAGES_LIMIT=-1
+TOLGEE_TRUSTED_PROXIES=[]
 TOLGEE_ASYNC_BACKGROUND_KEEP_ALIVE_SECONDS=60
 TOLGEE_ASYNC_BACKGROUND_MAX_THREADS=-1
 TOLGEE_ASYNC_STREAMING_KEEP_ALIVE_SECONDS=60
@@ -3262,18 +3667,21 @@ TOLGEE_AUTHENTICATION_BLOCK_DISPOSABLE_EMAILS=true
 TOLGEE_AUTHENTICATION_BLOCK_EMAIL_ALIASES=true
 TOLGEE_AUTHENTICATION_BLOCKED_EMAIL_DOMAINS=[]
 TOLGEE_AUTHENTICATION_CREATE_DEMO_FOR_INITIAL_USER=true
+TOLGEE_AUTHENTICATION_EMAIL_ALIASES_ALLOWED_DOMAINS=[]
 TOLGEE_AUTHENTICATION_ENABLED=true
 TOLGEE_AUTHENTICATION_INITIAL_PASSWORD=
 TOLGEE_AUTHENTICATION_INITIAL_USERNAME=admin
 TOLGEE_AUTHENTICATION_JWT_EXPIRATION=604800000
 TOLGEE_AUTHENTICATION_JWT_SECRET=
-TOLGEE_AUTHENTICATION_JWT_SUPER_EXPIRATION=3600000
+TOLGEE_AUTHENTICATION_JWT_SUPER_EXPIRATION=28800000
 TOLGEE_AUTHENTICATION_NATIVE_ENABLED=true
 TOLGEE_AUTHENTICATION_NEEDS_EMAIL_VERIFICATION=false
 TOLGEE_AUTHENTICATION_REGISTRATIONS_ALLOWED=false
 TOLGEE_AUTHENTICATION_SECURED_IMAGE_RETRIEVAL=false
 TOLGEE_AUTHENTICATION_SECURED_IMAGE_TIMESTAMP_MAX_AGE=7200000
 TOLGEE_AUTHENTICATION_USER_CAN_CREATE_ORGANIZATIONS=true
+TOLGEE_AUTHENTICATION_ADMIN_ACCESS_ALLOWED_IPS=[]
+TOLGEE_AUTHENTICATION_ADMIN_ACCESS_BLOCKED_MESSAGE=
 TOLGEE_AUTHENTICATION_GITHUB_AUTHORIZATION_URL=https://github.com/login/oauth/access_token
 TOLGEE_AUTHENTICATION_GITHUB_CLIENT_ID=
 TOLGEE_AUTHENTICATION_GITHUB_CLIENT_SECRET=
@@ -3289,6 +3697,15 @@ TOLGEE_AUTHENTICATION_OAUTH2_CLIENT_SECRET=
 TOLGEE_AUTHENTICATION_OAUTH2_SCOPES=[]
 TOLGEE_AUTHENTICATION_OAUTH2_TOKEN_URL=
 TOLGEE_AUTHENTICATION_OAUTH2_USER_URL=
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_AUDIT_EVENT_RETENTION_DAYS=730
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_EXPIRED_SESSION_RETENTION_DAYS=30
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_GEO_IP_DATABASE_PATH=
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_PURGE_DELAY_MS=21600000
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_PURGE_ENABLED=true
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_SESSION_CACHE_MAX_SIZE=100000
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_SESSION_CACHE_TTL_MS=60000
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_SESSION_LAST_USED_UPDATE_INTERVAL_MS=300000
+TOLGEE_AUTHENTICATION_SESSION_AUDIT_TRUSTED_PROXY_COUNT=0
 TOLGEE_AUTHENTICATION_SSO_GLOBAL_AUTHORIZATION_URI=
 TOLGEE_AUTHENTICATION_SSO_GLOBAL_CLIENT_ID=
 TOLGEE_AUTHENTICATION_SSO_GLOBAL_CLIENT_SECRET=
@@ -3336,6 +3753,7 @@ TOLGEE_CONTENT_DELIVERY_CACHE_PURGING_CLOUDFLARE_MAX_FILES_PER_REQUEST=30
 TOLGEE_CONTENT_DELIVERY_CACHE_PURGING_CLOUDFLARE_ORIGINS=
 TOLGEE_CONTENT_DELIVERY_CACHE_PURGING_CLOUDFLARE_URL_PREFIX=
 TOLGEE_CONTENT_DELIVERY_CACHE_PURGING_CLOUDFLARE_ZONE_ID=
+TOLGEE_CONTENT_DELIVERY_STORAGE_ALLOW_LOCAL_ADDRESSES=false
 TOLGEE_CONTENT_DELIVERY_STORAGE_AZURE_CONNECTION_STRING=
 TOLGEE_CONTENT_DELIVERY_STORAGE_AZURE_CONTAINER_NAME=
 TOLGEE_CONTENT_DELIVERY_STORAGE_S3_ACCESS_KEY=
@@ -3382,6 +3800,7 @@ TOLGEE_LLM_PROVIDERS_0_MODEL=
 TOLGEE_LLM_PROVIDERS_0_NAME=default
 TOLGEE_LLM_PROVIDERS_0_PRIORITY=
 TOLGEE_LLM_PROVIDERS_0_REASONING_EFFORT=
+TOLGEE_LLM_PROVIDERS_0_THINKING=disabled
 TOLGEE_LLM_PROVIDERS_0_TYPE=OPENAI
 TOLGEE_MACHINE_TRANSLATION_FREE_CREDITS_AMOUNT=-1
 TOLGEE_MACHINE_TRANSLATION_AWS_ACCESS_KEY=
@@ -3390,10 +3809,10 @@ TOLGEE_MACHINE_TRANSLATION_AWS_DEFAULT_PRIMARY=false
 TOLGEE_MACHINE_TRANSLATION_AWS_ENABLED=
 TOLGEE_MACHINE_TRANSLATION_AWS_REGION=eu-central-1
 TOLGEE_MACHINE_TRANSLATION_AWS_SECRET_KEY=
-TOLGEE_MACHINE_TRANSLATION_AZURE_AUTH_KEY=
-TOLGEE_MACHINE_TRANSLATION_AZURE_DEFAULT_ENABLED=true
-TOLGEE_MACHINE_TRANSLATION_AZURE_DEFAULT_PRIMARY=false
-TOLGEE_MACHINE_TRANSLATION_AZURE_REGION=
+TOLGEE_MACHINE_TRANSLATION_AZURECOGNITIVE_AUTH_KEY=
+TOLGEE_MACHINE_TRANSLATION_AZURECOGNITIVE_DEFAULT_ENABLED=true
+TOLGEE_MACHINE_TRANSLATION_AZURECOGNITIVE_DEFAULT_PRIMARY=false
+TOLGEE_MACHINE_TRANSLATION_AZURECOGNITIVE_REGION=
 TOLGEE_MACHINE_TRANSLATION_BAIDU_ACTION=false
 TOLGEE_MACHINE_TRANSLATION_BAIDU_APP_ID=
 TOLGEE_MACHINE_TRANSLATION_BAIDU_APP_SECRET=
@@ -3406,6 +3825,24 @@ TOLGEE_MACHINE_TRANSLATION_DEEPL_OPTIONAL_PARAMETERS=
 TOLGEE_MACHINE_TRANSLATION_GOOGLE_API_KEY=
 TOLGEE_MACHINE_TRANSLATION_GOOGLE_DEFAULT_ENABLED=true
 TOLGEE_MACHINE_TRANSLATION_GOOGLE_DEFAULT_PRIMARY=true
+TOLGEE_MCP_IMAGE_UPLOAD_URL_EXPIRATION_MS=300000
+TOLGEE_MCP_IMAGE_UPLOAD_URL_MAX_UPLOADS=20
+TOLGEE_NOTIFICATIONS_AWAY_TIME_IN_MS=1800000
+TOLGEE_NOTIFICATIONS_CLEANUP_ENABLED=true
+TOLGEE_NOTIFICATIONS_CLEANUP_INTERVAL_IN_MS=86400000
+TOLGEE_NOTIFICATIONS_FAILURE_BACKOFF_IN_MS=600000
+TOLGEE_NOTIFICATIONS_FLAG_WAIT_LIMIT_IN_MS=14400000
+TOLGEE_NOTIFICATIONS_MAX_WAIT_IN_MS=60000
+TOLGEE_NOTIFICATIONS_MENTION_EMAILS_PER_AUTHOR_PER_HOUR=50
+TOLGEE_NOTIFICATIONS_MENTION_EMAILS_PER_RECIPIENT_PER_HOUR=20
+TOLGEE_NOTIFICATIONS_PAGE_SIZE=500
+TOLGEE_NOTIFICATIONS_QUIET_TIME_IN_MS=30000
+TOLGEE_NOTIFICATIONS_RUN_BUDGET_IN_MS=10000
+TOLGEE_NOTIFICATIONS_RUN_BUDGET_SINGLE_SLOT_IN_MS=2000
+TOLGEE_NOTIFICATIONS_SUMMARY_CHECK_INTERVAL_IN_MS=60000
+TOLGEE_NOTIFICATIONS_SUMMARY_ENABLED=true
+TOLGEE_NOTIFICATIONS_SWEEPER_ENABLED=true
+TOLGEE_NOTIFICATIONS_SWEEPER_INTERVAL_IN_MS=20000
 TOLGEE_OAUTH2_ACCESS_TOKEN_VALIDITY_MINUTES=30
 TOLGEE_OAUTH2_AUTHORIZATION_CODE_VALIDITY_SECONDS=300
 TOLGEE_OAUTH2_BROWSER_EXTENSION_ENABLED=false
@@ -3425,6 +3862,7 @@ TOLGEE_OAUTH2_REFRESH_TOKEN_GRACE_SECONDS=60
 TOLGEE_OAUTH2_REFRESH_TOKEN_HISTORY_GENERATIONS=50
 TOLGEE_OAUTH2_REFRESH_TOKEN_HISTORY_MIN_DAYS=7
 TOLGEE_OAUTH2_REFRESH_TOKEN_VALIDITY_DAYS=30
+TOLGEE_OAUTH2_VERIFIED_CLIENT_IDS=[]
 TOLGEE_POSTGRES_AUTOSTART_CONTAINER_NAME=tolgee_postgres
 TOLGEE_POSTGRES_AUTOSTART_DATABASE_NAME=postgres
 TOLGEE_POSTGRES_AUTOSTART_ENABLED=true
@@ -3563,6 +4001,16 @@ Configuration specific to Tolgee.
 
   Maximum amount of languages that can be selected in the Translations view. Set to -1 for no limit. (default: `-1`)
 
+- ##### `trusted-proxies` \{#tolgee-_-trusted-proxies}
+
+  IP addresses or CIDR ranges of the reverse proxies in front of Tolgee. Currently used only by `tolgee.authentication.admin-access.allowed-ips`, which ignores the `X-Forwarded-For` header unless the request comes from one of these proxies. The address of the user is the last one in the header which is not a trusted proxy.
+  
+  :::warning
+  List only addresses of your proxies. Anyone who can connect to Tolgee from a trusted address can pretend to have any IP address.
+  :::
+  
+   (default: `[]`)
+
 ### Asynchronous execution \{#tolgee-_-async}
 
 Prefix: `tolgee.async`
@@ -3650,6 +4098,10 @@ Configuration of Tolgee's authentication.
   When enabled, creates Demo project and quick start guide for inital user
    (default: `true`)
 
+- ##### `email-aliases-allowed-domains` \{#tolgee-authentication-_-email-aliases-allowed-domains}
+
+  Email domains for which `blockEmailAliases` does not apply, so e.g. `foo+test@example.com` can register even when `foo@example.com` already exists. Matched case-insensitively against the domain part of the email. (default: `[]`)
+
 - ##### `enabled` \{#tolgee-authentication-_-enabled}
 
   Whether authentication is enabled. When authentication is disabled, there are no login screen and no permission control. Users get automatically logged in as the administrator account of the Tolgee instance. This is very useful, when you want to use Tolgee on your local machine, or you just want to test it.  (default: `true` when running with Java directly, `false` when running via Docker.)
@@ -3692,7 +4144,7 @@ Configuration of Tolgee's authentication.
 
 - ##### `jwt-super-expiration` \{#tolgee-authentication-_-jwt-super-expiration}
 
-  Expiration time of generated JWT tokens for superuser in milliseconds. (default: `3600000` = 1 hour)
+  Expiration time of generated JWT tokens for superuser in milliseconds. (default: `28800000` = 8 hours)
 
 - ##### `native-enabled` \{#tolgee-authentication-_-native-enabled}
 
@@ -3742,6 +4194,30 @@ Configuration of Tolgee's authentication.
   **Removed in:** 2.33.0
 
   Whether regular users are allowed to create projects. When disabled, only administrators can create projects (default: `true`)
+
+#### Admin access restriction \{#tolgee-authentication-_-admin-access}
+
+Prefix: `tolgee.authentication.admin-access`
+
+Restricts the privileges of server administrators and supporters to selected networks, for example your company VPN.
+
+From any other address, the server administration is not available, accounts cannot be impersonated, and administrators and supporters can only access what a regular user with the same memberships could. The restriction applies to the UI as well as the API, including personal access tokens. Slack commands never use these privileges when the restriction is on.
+
+Refused requests to the server administration and refused impersonation are logged as warnings starting with `Admin access blocked`.
+
+- ##### `allowed-ips` \{#tolgee-authentication-admin-access-_-allowed-ips}
+
+  IP addresses or CIDR ranges (IPv4 or IPv6) from which server administrators and supporters can use their privileges, e.g. `203.0.113.7` or `10.8.0.0/16`. When empty, access is not restricted.
+  
+  :::warning
+  When Tolgee runs behind a reverse proxy, also set `tolgee.trusted-proxies`. Otherwise, Tolgee sees the address of the proxy instead of the address of the user.
+  :::
+  
+   (default: `[]`)
+
+- ##### `blocked-message` \{#tolgee-authentication-admin-access-_-blocked-message}
+
+  Custom message displayed to administrators and supporters whose access is blocked, e.g. instructions on how to connect to your VPN.
 
 #### GitHub \{#tolgee-authentication-_-github}
 
@@ -3827,6 +4303,46 @@ This enables the integration of a wide range of authorization providers into tol
 - ##### `user-url` \{#tolgee-authentication-oauth2-_-user-url}
 
   URL to OAuth2 userinfo API endpoint.
+
+#### Session audit \{#tolgee-authentication-_-session-audit}
+
+Configuration of session tracking and the authentication audit log.
+
+- ##### `audit-event-retention-days` \{#tolgee-authentication-session-audit-_-audit-event-retention-days}
+
+  How long authentication audit events (logins, failed logins, token operations) are kept before being purged. They contain IP addresses, so tune this to your compliance requirements. (default: `730` 2 years)
+
+- ##### `expired-session-retention-days` \{#tolgee-authentication-session-audit-_-expired-session-retention-days}
+
+  How long expired sessions are kept before being purged. (default: `30` 30 days)
+
+- ##### `geo-ip-database-path` \{#tolgee-authentication-session-audit-_-geo-ip-database-path}
+
+  Absolute path to a MaxMind-format GeoIP city database (`.mmdb`), used to show an approximate location next to each session. No database is bundled with Tolgee; without this the session list shows the IP address only. Both MaxMind GeoLite2 and DB-IP Lite databases work.
+
+- ##### `purge-delay-ms` \{#tolgee-authentication-session-audit-_-purge-delay-ms}
+
+  Delay between purge runs in milliseconds. (default: `21600000` 6 hours)
+
+- ##### `purge-enabled` \{#tolgee-authentication-session-audit-_-purge-enabled}
+
+  Enable scheduled purging of old authentication audit events and expired sessions. (default: `true`)
+
+- ##### `session-cache-max-size` \{#tolgee-authentication-session-audit-_-session-cache-max-size}
+
+  Maximum number of sessions kept in the in-memory revocation cache per instance. (default: `100000`)
+
+- ##### `session-cache-ttl-ms` \{#tolgee-authentication-session-audit-_-session-cache-ttl-ms}
+
+  How long a session's revocation state is cached in memory before it is re-read from the database. This bounds how long a session revoked on one instance can stay usable on the others when Redis is not configured; with Redis, revocations are broadcast immediately. (default: `60000` 1 minute)
+
+- ##### `session-last-used-update-interval-ms` \{#tolgee-authentication-session-audit-_-session-last-used-update-interval-ms}
+
+  Minimum interval between database writes of a session's last-used timestamp. Higher values reduce write load on the authentication path at the cost of a less precise timestamp. (default: `300000` 5 minutes)
+
+- ##### `trusted-proxy-count` \{#tolgee-authentication-session-audit-_-trusted-proxy-count}
+
+  How many reverse proxies sit in front of Tolgee. Addresses recorded as evidence - the session list and the authentication audit log - are read this many entries from the end of `X-Forwarded-For`, because a proxy appends the address it actually saw while a client can only prepend entries of its own. Leave at 0 when nothing proxies Tolgee, which uses the connection's address instead; set it to the number of trusted hops otherwise. Getting this too high lets clients forge their own address. (default: `0` 0, no proxy)
 
 #### Server wide Single Sign-On \{#tolgee-authentication-_-sso-global}
 
@@ -4073,6 +4589,16 @@ Prefix: `tolgee.content-delivery.cache-purging.cloudflare`
 Prefix: `tolgee.content-delivery.storage`
 
 Configuration of the storage. You have to configure exactly one storage.
+
+- ##### `allow-local-addresses` \{#tolgee-content-delivery-storage-_-allow-local-addresses}
+
+  When enabled, project-level content storage endpoints (S3 endpoint, Azure blob endpoint) may target otherwise-blocked address ranges — loopback, private/site-local, link-local, IPv6 unique-local, multicast and wildcard/any-local addresses. Useful for self-hosted setups with an internal S3-compatible store (e.g. MinIO) and for local development.
+  
+  :::danger
+  This removes SSRF protection for content storage targets. Keep it **disabled** on production and multi-tenant servers — anyone able to manage content delivery could otherwise reach internal services.
+  :::
+  
+   (default: `false`)
 
 ##### azure \{#tolgee-content-delivery-storage-_-azure}
 
@@ -4389,7 +4915,14 @@ LLM Providers configuration
 
 - ##### `reasoning-effort` \{#tolgee-llm-providers-_-reasoning-effort}
 
-  ChatGPT reasoning effort
+  Reasoning effort. `reasoning_effort` option for OpenAI API.
+        `output_config.effort` for Anthropic API.
+
+- ##### `thinking` \{#tolgee-llm-providers-_-thinking}
+
+  Thinking type for Anthropic API (`thinking.type`),
+        e.g. `disabled`, `between_tools` or `adaptive`. Which types a model accepts differs per model.
+        Defaults to `disabled`. Set it to an empty value to send no `thinking`, so the model uses its default. (default: `disabled`)
 
 - ##### `type` \{#tolgee-llm-providers-_-type}
 
@@ -4435,25 +4968,25 @@ See [AWS's Amazon Translate](https://aws.amazon.com/translate) page for more inf
 
   AWS secret key. (optional if you are authenticating with a different method, like STS Web Identity)
 
-#### Azure Cognitive Translation \{#tolgee-machine-translation-_-azure}
+#### Azure Cognitive Translation \{#tolgee-machine-translation-_-azurecognitive}
 
 Prefix: `tolgee.machine-translation.azurecognitive`
 
 See [Azure Cognitive Translation](https://azure.microsoft.com/en-us/services/cognitive-services/translator-text-api/) page for more information and applicable pricing.
 
-- ##### `auth-key` \{#tolgee-machine-translation-azure-_-auth-key}
+- ##### `auth-key` \{#tolgee-machine-translation-azurecognitive-_-auth-key}
 
   Azure Cognitive Translation auth key.
 
-- ##### `default-enabled` \{#tolgee-machine-translation-azure-_-default-enabled}
+- ##### `default-enabled` \{#tolgee-machine-translation-azurecognitive-_-default-enabled}
 
   Whether Azure Cognitive Translation is enabled. (default: `true`)
 
-- ##### `default-primary` \{#tolgee-machine-translation-azure-_-default-primary}
+- ##### `default-primary` \{#tolgee-machine-translation-azurecognitive-_-default-primary}
 
   Whether to use Azure Cognitive Translation as a primary translation engine. (default: `false`)
 
-- ##### `region` \{#tolgee-machine-translation-azure-_-region}
+- ##### `region` \{#tolgee-machine-translation-azurecognitive-_-region}
 
   Azure Cognitive Translation region.
 
@@ -4523,6 +5056,90 @@ See [Google Cloud Translation](https://cloud.google.com/translate) page for more
 - ##### `default-primary` \{#tolgee-machine-translation-google-_-default-primary}
 
   Whether to use Google Cloud Translation as a primary translation engine. (default: `true`)
+
+### MCP \{#tolgee-_-mcp}
+
+Prefix: `tolgee.mcp`
+
+Configuration of Tolgee MCP server.
+
+- ##### `image-upload-url-expiration-ms` \{#tolgee-mcp-_-image-upload-url-expiration-ms}
+
+  Lifetime of MCP image-upload URLs, in milliseconds. (default: `300000` = 5 minutes)
+
+- ##### `image-upload-url-max-uploads` \{#tolgee-mcp-_-image-upload-url-max-uploads}
+
+  How many images one user can upload through MCP image-upload URLs within one URL lifetime (`image-upload-url-expiration-ms`). Not applied when endpoint rate limits are disabled. (default: `20`)
+
+### Notifications \{#tolgee-_-notifications}
+
+Prefix: `tolgee.notifications`
+
+Configuration of work notifications.
+
+- ##### `away-time-in-ms` \{#tolgee-notifications-_-away-time-in-ms}
+
+  How long a person must be away from the web app before their open work notifications end. The next activity in the web app ends them. (default: `1800000`)
+
+- ##### `cleanup-enabled` \{#tolgee-notifications-_-cleanup-enabled}
+
+  Whether the daily cleanup of old notification data runs on this instance. (default: `true`)
+
+- ##### `cleanup-interval-in-ms` \{#tolgee-notifications-_-cleanup-interval-in-ms}
+
+  How often the cleanup of old notification data runs. (default: `86400000`)
+
+- ##### `failure-backoff-in-ms` \{#tolgee-notifications-_-failure-backoff-in-ms}
+
+  How long the sweeper waits before it starts a project's work again after a failed run. (default: `600000`)
+
+- ##### `flag-wait-limit-in-ms` \{#tolgee-notifications-_-flag-wait-limit-in-ms}
+
+  How long a change waits for a QA or AI review flag to clear when no job works on it. After this time it is notified anyway. The same time also ends a wait for any unfinished batch job on the change, counted from when the change was collected. (default: `14400000`)
+
+- ##### `max-wait-in-ms` \{#tolgee-notifications-_-max-wait-in-ms}
+
+  The longest time a change waits before it is processed, even when changes keep coming. (default: `60000`)
+
+- ##### `mention-emails-per-author-per-hour` \{#tolgee-notifications-_-mention-emails-per-author-per-hour}
+
+  How many mention and reply emails one comment author can cause in an hour. Over the limit, the people still get the notification in the app, but no email. 0 sends no email. (default: `50`)
+
+- ##### `mention-emails-per-recipient-per-hour` \{#tolgee-notifications-_-mention-emails-per-recipient-per-hour}
+
+  How many mention and reply emails one person can get in an hour. Over the limit, the person still gets the notification in the app, but no email. 0 sends no email. (default: `20`)
+
+- ##### `page-size` \{#tolgee-notifications-_-page-size}
+
+  How many pending changes one run reads at once. (default: `500`)
+
+- ##### `quiet-time-in-ms` \{#tolgee-notifications-_-quiet-time-in-ms}
+
+  How long a project must have no new changes before its changes are processed. (default: `30000`)
+
+- ##### `run-budget-in-ms` \{#tolgee-notifications-_-run-budget-in-ms}
+
+  How long one notification work run may take. (default: `10000`)
+
+- ##### `run-budget-single-slot-in-ms` \{#tolgee-notifications-_-run-budget-single-slot-in-ms}
+
+  How long one notification work run may take when tolgee.batch.concurrency is 1. (default: `2000`)
+
+- ##### `summary-check-interval-in-ms` \{#tolgee-notifications-_-summary-check-interval-in-ms}
+
+  How often the summary email check runs. (default: `60000`)
+
+- ##### `summary-enabled` \{#tolgee-notifications-_-summary-enabled}
+
+  Whether the check that starts summary emails runs on this instance. (default: `true`)
+
+- ##### `sweeper-enabled` \{#tolgee-notifications-_-sweeper-enabled}
+
+  Whether the sweeper that starts notification work runs on this instance. (default: `true`)
+
+- ##### `sweeper-interval-in-ms` \{#tolgee-notifications-_-sweeper-interval-in-ms}
+
+  How often the sweeper looks for projects with new changes. (default: `20000`)
 
 ### OAuth2 authorization server \{#tolgee-_-oauth2}
 
@@ -4611,6 +5228,10 @@ Settings for Tolgee acting as an OAuth 2.1 authorization server (CLI and browser
 - ##### `refresh-token-validity-days` \{#tolgee-oauth2-_-refresh-token-validity-days}
 
   How long an issued OAuth refresh token stays valid, in days. Each refresh issues a new one and restarts this window, so it bounds how long a grant may sit unused — not how long it may live. (default: `30`)
+
+- ##### `verified-client-ids` \{#tolgee-oauth2-_-verified-client-ids}
+
+  Exact `client_id` URLs of Client ID Metadata Document clients this instance vouches for. The consent screen shows such a client like a pre-registered one, without the warning that Tolgee has not verified the app. The whole URL has to match, character for character: a host alone is not enough, because the same host may serve documents of other apps. The document is still fetched from that URL and validated like any other. Common AI agents are always verified: Claude Code, Claude, Visual Studio Code (stable and Insiders), Codex, Zed and Kilo. List further clients here; they are added to the built-in ones. (default: `[]`)
 
 ### Postgres autostart \{#tolgee-_-postgres-autostart}
 
@@ -4962,6 +5583,7 @@ tolgee.max-screenshots-per-key = 20
 tolgee.max-translation-text-length = 10000
 tolgee.max-upload-file-size = 51200
 tolgee.translations-view-languages-limit = -1
+tolgee.trusted-proxies = []
 tolgee.async.background.keep-alive-seconds = 60
 tolgee.async.background.max-threads = -1
 tolgee.async.streaming.keep-alive-seconds = 60
@@ -4972,18 +5594,21 @@ tolgee.authentication.block-disposable-emails = true
 tolgee.authentication.block-email-aliases = true
 tolgee.authentication.blocked-email-domains = []
 tolgee.authentication.create-demo-for-initial-user = true
+tolgee.authentication.email-aliases-allowed-domains = []
 tolgee.authentication.enabled = true
 tolgee.authentication.initial-password =
 tolgee.authentication.initial-username = admin
 tolgee.authentication.jwt-expiration = 604800000
 tolgee.authentication.jwt-secret =
-tolgee.authentication.jwt-super-expiration = 3600000
+tolgee.authentication.jwt-super-expiration = 28800000
 tolgee.authentication.native-enabled = true
 tolgee.authentication.needs-email-verification = false
 tolgee.authentication.registrations-allowed = false
 tolgee.authentication.secured-image-retrieval = false
 tolgee.authentication.secured-image-timestamp-max-age = 7200000
 tolgee.authentication.user-can-create-organizations = true
+tolgee.authentication.admin-access.allowed-ips = []
+tolgee.authentication.admin-access.blocked-message =
 tolgee.authentication.github.authorization-url = https://github.com/login/oauth/access_token
 tolgee.authentication.github.client-id =
 tolgee.authentication.github.client-secret =
@@ -4999,6 +5624,15 @@ tolgee.authentication.oauth2.client-secret =
 tolgee.authentication.oauth2.scopes = []
 tolgee.authentication.oauth2.token-url =
 tolgee.authentication.oauth2.user-url =
+tolgee.authentication.session-audit.audit-event-retention-days = 730
+tolgee.authentication.session-audit.expired-session-retention-days = 30
+tolgee.authentication.session-audit.geo-ip-database-path =
+tolgee.authentication.session-audit.purge-delay-ms = 21600000
+tolgee.authentication.session-audit.purge-enabled = true
+tolgee.authentication.session-audit.session-cache-max-size = 100000
+tolgee.authentication.session-audit.session-cache-ttl-ms = 60000
+tolgee.authentication.session-audit.session-last-used-update-interval-ms = 300000
+tolgee.authentication.session-audit.trusted-proxy-count = 0
 tolgee.authentication.sso-global.authorization-uri =
 tolgee.authentication.sso-global.client-id =
 tolgee.authentication.sso-global.client-secret =
@@ -5046,6 +5680,7 @@ tolgee.content-delivery.cache-purging.cloudflare.max-files-per-request = 30
 tolgee.content-delivery.cache-purging.cloudflare.origins =
 tolgee.content-delivery.cache-purging.cloudflare.url-prefix =
 tolgee.content-delivery.cache-purging.cloudflare.zone-id =
+tolgee.content-delivery.storage.allow-local-addresses = false
 tolgee.content-delivery.storage.azure.connection-string =
 tolgee.content-delivery.storage.azure.container-name =
 tolgee.content-delivery.storage.s3.access-key =
@@ -5092,6 +5727,7 @@ tolgee.llm.providers[0].model =
 tolgee.llm.providers[0].name = default
 tolgee.llm.providers[0].priority =
 tolgee.llm.providers[0].reasoning-effort =
+tolgee.llm.providers[0].thinking = disabled
 tolgee.llm.providers[0].type = OPENAI
 tolgee.machine-translation.free-credits-amount = -1
 tolgee.machine-translation.aws.access-key =
@@ -5100,10 +5736,10 @@ tolgee.machine-translation.aws.default-primary = false
 tolgee.machine-translation.aws.enabled =
 tolgee.machine-translation.aws.region = eu-central-1
 tolgee.machine-translation.aws.secret-key =
-tolgee.machine-translation.azure.auth-key =
-tolgee.machine-translation.azure.default-enabled = true
-tolgee.machine-translation.azure.default-primary = false
-tolgee.machine-translation.azure.region =
+tolgee.machine-translation.azurecognitive.auth-key =
+tolgee.machine-translation.azurecognitive.default-enabled = true
+tolgee.machine-translation.azurecognitive.default-primary = false
+tolgee.machine-translation.azurecognitive.region =
 tolgee.machine-translation.baidu.action = false
 tolgee.machine-translation.baidu.app-id =
 tolgee.machine-translation.baidu.app-secret =
@@ -5116,6 +5752,24 @@ tolgee.machine-translation.deepl.optional-parameters =
 tolgee.machine-translation.google.api-key =
 tolgee.machine-translation.google.default-enabled = true
 tolgee.machine-translation.google.default-primary = true
+tolgee.mcp.image-upload-url-expiration-ms = 300000
+tolgee.mcp.image-upload-url-max-uploads = 20
+tolgee.notifications.away-time-in-ms = 1800000
+tolgee.notifications.cleanup-enabled = true
+tolgee.notifications.cleanup-interval-in-ms = 86400000
+tolgee.notifications.failure-backoff-in-ms = 600000
+tolgee.notifications.flag-wait-limit-in-ms = 14400000
+tolgee.notifications.max-wait-in-ms = 60000
+tolgee.notifications.mention-emails-per-author-per-hour = 50
+tolgee.notifications.mention-emails-per-recipient-per-hour = 20
+tolgee.notifications.page-size = 500
+tolgee.notifications.quiet-time-in-ms = 30000
+tolgee.notifications.run-budget-in-ms = 10000
+tolgee.notifications.run-budget-single-slot-in-ms = 2000
+tolgee.notifications.summary-check-interval-in-ms = 60000
+tolgee.notifications.summary-enabled = true
+tolgee.notifications.sweeper-enabled = true
+tolgee.notifications.sweeper-interval-in-ms = 20000
 tolgee.oauth2.access-token-validity-minutes = 30
 tolgee.oauth2.authorization-code-validity-seconds = 300
 tolgee.oauth2.browser-extension-enabled = false
@@ -5135,6 +5789,7 @@ tolgee.oauth2.refresh-token-grace-seconds = 60
 tolgee.oauth2.refresh-token-history-generations = 50
 tolgee.oauth2.refresh-token-history-min-days = 7
 tolgee.oauth2.refresh-token-validity-days = 30
+tolgee.oauth2.verified-client-ids = []
 tolgee.postgres-autostart.container-name = tolgee_postgres
 tolgee.postgres-autostart.database-name = postgres
 tolgee.postgres-autostart.enabled = true
