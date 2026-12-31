@@ -67,7 +67,7 @@ Tolgee.shared.initialize(
 ```
 
 ## Fetching remote translations
-You have to explicitly call the `fetch` method to fetch translations from the CDN.
+You have to explicitly call the `remoteFetch` method to fetch translations from the CDN.
 ```swift
 await Tolgee.shared.remoteFetch()
 ```
@@ -89,10 +89,10 @@ let nameAndAge = Tolgee.shared.translate("My name is %@ and I'm %lld years old",
 
 ## Thread-safety
 
-Tolgee SDK is designed to be used synchronously on the main actor (except the `fetch` method). Access to the SDK from other actors generally has to be awaited.
+Tolgee SDK is designed to be used synchronously on the main actor (except the `remoteFetch` method). Access to the SDK from other actors generally has to be awaited.
 
 ```swift
-Task.deattached {
+Task.detached {
     // notice that the call has to be awaited outside of the main actor
     let str = await Tolgee.shared.translate("key")
 }
