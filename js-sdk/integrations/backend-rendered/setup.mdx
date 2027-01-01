@@ -270,9 +270,9 @@ The Tolgee CLI can pull translations to local files and watch for changes. This 
   "$schema": "https://docs.tolgee.io/cli-schema.json",
   "projectId": 12345,
   "format": "JSON_TOLGEE",
-  "languages": ["en", "cs", "fr", "de"],
   "pull": {
-    "path": "./i18n"
+    "path": "./i18n",
+    "languages": ["en", "cs", "fr", "de"]
   }
 }
 ```
@@ -281,7 +281,7 @@ The Tolgee CLI can pull translations to local files and watch for changes. This 
 |--------|-------------|
 | `projectId` | Your Tolgee project ID. Find it in the Tolgee platform URL: `app.tolgee.io/projects/{projectId}` |
 | `format` | Output format. `JSON_TOLGEE` creates simple `{"key": "translation"}` files. Other options include `JSON_ICU`, `XLIFF`, etc. See [CLI formats](/tolgee-cli/project-configuration#format). |
-| `languages` | Languages to pull. If omitted, all project languages are pulled. |
+| `pull.languages` | Languages to pull. If omitted, all project languages are pulled. |
 | `pull.path` | Where to save translation files. Path is relative to the config file location. |
 
 **Run directly:**
